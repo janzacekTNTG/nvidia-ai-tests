@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zeptej se Gemmy</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 32px 16px;
+  }
+  .wrap { width: 100%; max-width: 720px; }
+  h1 { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
+  .sub { color: #94a3b8; font-size: 14px; margin-bottom: 24px; }
+  .sub code { color: #7dd3fc; }
+  form { display: flex; gap: 8px; margin-bottom: 20px; }
+  textarea {
+    flex: 1;
+    resize: vertical;
+    min-height: 56px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid #334155;
+    background: #1e293b;
+    color: #e2e8f0;
+    font: inherit;
+    font-size: 15px;
+  }
+  textarea:focus { outline: none; border-color: #38bdf8; }
+  button {
+    padding: 0 22px;
+    border: none;
+    border-radius: 10px;
+    background: #38bdf8;
+    color: #0f172a;
+    font-weight: 700;
+    font-size: 15px;
+    cursor: pointer;
+    align-self: stretch;
+  }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  #answer {
+    white-space: pre-wrap;
+    line-height: 1.6;
+    font-size: 15px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 18px 20px;
+    min-height: 60px;
+    color: #f1f5f9;
+  }
+  #answer:empty::before {
+    content: "Odpověď se zobrazí tady…";
+    color: #64748b;
+  }
+  .cursor::after {
+    content: "▋";
+    animation: blink 1s steps(2) infinite;
+    color: #38bdf8;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Zeptej se Gemmy</h1>
+    <p class="sub">Model <code>{{ model }}</code> přes NVIDIA NIM · odpověď se streamuje průběžně</p>
+
+    <form id="form">
+      <textarea id="q" placeholder="Napiš dotaz a stiskni Odeslat (nebo Ctrl+Enter)…" autofocus></textarea>
+      <button id="send" type="submit">Odeslat</button>
+    </form>
+
+    <div id="answer"></div>
+  </div>
+
+<script>
+  const form = document.getElementById('form');
+  const q = document.getElementById('q');
+  const send = document.getElementById('send');
+  const answer = document.getElementById('answer');
+
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const message = q.value.trim();
+    if (!message) return;
+
+    send.disabled = true;
+    answer.textContent = '';
+    answer.classList.add('cursor');
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        answer.textContent = err.error || ('Chyba ' + res.status);
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        answer.textContent += decoder.decode(value, { stream: true });
+      }
+    } catch (err) {
+      answer.textContent = 'Chyba spojení: ' + err.message;
+    } finally {
+      answer.classList.remove('cursor');
+      send.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
